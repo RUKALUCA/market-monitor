@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 推荐：8 种风格 × 各 10 只</title>
+<style>
+:root{--line:#e3e5ea;--muted:#888;--good:#1f8a4c;--bad:#d0312d;--mid:#8a6d1f}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#222;background:#f6f7f9}
+header{padding:12px 18px 8px;border-bottom:1px solid var(--line);background:#fff}
+h1{font-size:20px;margin:0 10px 0 0;display:inline-block}
+h2{font-size:17px;margin:0}
+h3{font-size:15px;margin:0 0 4px}
+.meta{color:var(--muted);font-size:12px}
+.btn{border:1px solid #2b4c7e;color:#2b4c7e;background:#fff;padding:3px 10px;border-radius:4px;cursor:pointer;text-decoration:none;font-size:13px}
+main{padding:6px 18px 30px;max-width:1280px}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-top:10px}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:#fafbfd;font-weight:600}
+th.l,td.l{text-align:left}
+td.l{white-space:normal}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.tab{border:1px solid var(--line);background:#fff;padding:5px 12px;border-radius:16px;cursor:pointer;font-size:13px}
+.tab.on{background:#2b4c7e;color:#fff;border-color:#2b4c7e}
+.sty{display:none}
+.sty.on{display:block}
+.rule{background:#f0f4fa;border-left:3px solid #2b4c7e;padding:8px 12px;margin-top:8px;font-size:12.5px}
+.pk h3 small{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+.kv{display:flex;flex-wrap:wrap;gap:2px 18px;color:#555;font-size:12px;margin:4px 0 6px}
+.kv b{color:#222}
+.why{margin:4px 0}
+.risk{color:#8a3a2d;font-size:12px}
+.note{color:#666;font-size:12px;line-height:1.9}
+#err{color:#c00}
+.buybox{background:#f6fbf7;border:1px solid #cfe6d5;border-radius:6px;padding:8px 12px;margin:6px 0;font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 推荐：8 种投资风格</h1><span class="meta" id="meta">加载中……</span> <span id="err"></span>
+  <div style="margin-top:6px"><a class="btn" href="index.html">← 返回行情监控</a> <a class="btn" href="manual.html">公司手册 →</a></div>
+</header>
+<main>
+  <div class="card note" id="intro"></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="styles"></div>
+  <h2 style="margin-top:20px">筛出后又被剔除的候选</h2>
+  <div class="card"><table id="rej"></table></div>
+  <div class="card note" style="margin-top:14px">
+    <b>使用说明与免责</b><br>
+    · 这是一次性快照：选股与参考买入价基于 2026-12-18 收盘与最新财报，不会随行情自动更新。"现价"列取自行情页最近数据，供对照。<br>
+    · 每个风格内部 10 只股票行业互不相同，便于分散；同一只股票可能出现在多个风格里（说明它同时符合多套标准），跨风格重复时请注意合并仓位。<br>
+    · 纯技术、动量两个风格只看价格趋势，不看公司质量，务必严格执行止损/调仓规则；CAN SLIM 的买点是"突破时"而非现价，没到买点就不买。<br>
+    · 所有内容仅为基于公开数据的研究演示，不构成投资建议；数据可能有误，买卖前请自行核实。
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct = (x, d = 1) => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(d) + '%';
+const pct0 = x => pct(x, 0);
+const num = (x, d = 2) => x == null || !isFinite(x) ? '—' : x.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: d});
+const MK = {US:'美国', JP:'日本', CN:'A 股', EU:'欧洲', UK:'英国', LA:'拉美', CA:'加拿大', AU:'澳洲'};
+const FMT = {n: x => num(x, 2), n1: x => num(x, 1), n2: x => num(x, 2), pct: x => pct(x, 1), pct0: pct0, i: x => x == null ? '—' : Math.round(x), p: x => num(x, 2)};
+let A, Q = {};
+function live(p) { const q = Q[p.t]; return q && q.p ? q.p : null; }
+function diff(p) { const l = live(p); return l != null && p.buy ? l / p.buy - 1 : null; }
+function sgn(x, d = 1) { return x == null || !isFinite(x) ? '—' : `<span class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%</span>`; }
+function px(x, cur) { return x == null ? '—' : num(x, 2) + ' <span class="meta">' + esc(cur || '') + '</span>'; }
+function stopCell(p, st) {
+  if (p.buy2 != null) return px(p.buy2, p.cur);
+  if (p.stop != null) return px(p.stop, p.cur);
+  return '—';
+}
+function renderStyle(st, idx) {
+  const metricTh = st.cols.map(c => `<th>${c[0]}</th>`).join('');
+  const hiTh = st.key === 'canslim' ? '<th>买入区上限</th>' : '';
+  const stopTh = st.stop_label ? `<th>${st.stop_label}</th>` : '';
+  const rows = st.picks.map((p, i) => {
+    const l = live(p), df = diff(p);
+    return `<tr><td>${i + 1}</td><td class="l"><b>${esc(p.n)}</b> <span class="meta">${esc(p.t)}</span></td>` +
+      `<td>${esc(MK[p.m] || p.m)}</td><td class="l">${esc(p.ind)}</td>` +
+      `<td>${l != null ? px(l, p.cur) : '<span class="meta">' + px(p.price, p.cur) + '*</span>'}</td>` +
+      `<td><b>${px(p.buy, p.cur)}</b>${df != null ? ' <span class="meta">(' + (df >= 0 ? '+' : '') + (df * 100).toFixed(1) + '%)</span>' : ''}</td>` +
+      (st.key === 'canslim' ? `<td>${px(p.buy_hi, p.cur)}</td>` : '') +
+      (st.stop_label ? `<td>${stopCell(p, st)}</td>` : '') +
+      st.cols.map(c => `<td>${FMT[c[2]] ? FMT[c[2]](p.mt[c[1]]) : num(p.mt[c[1]])}</td>`).join('') + '</tr>';
+  }).join('');
+  const cards = st.picks.map((p, i) => {
+    const extra = [];
+    if (p.buy_hi != null) extra.push(`<span>买入区上限 <b>${num(p.buy_hi)}</b></span>`);
+    if (p.stop != null) extra.push(`<span>止损 <b>${num(p.stop)}</b></span>`);
+    if (p.buy2 != null) extra.push(`<span>第二买点 <b>${num(p.buy2)}</b></span>`);
+    return `<div class="card pk"><h3>${i + 1}. ${esc(p.n)}<small>${esc(p.t)} · ${esc(MK[p.m] || p.m)}${p.cz && p.cz !== (MK[p.m] || '') ? '（' + esc(p.cz) + '）' : ''} · ${esc(p.ind)} · ${esc(p.cur)}</small></h3>
+      <div class="buybox">参考买入价 <b>${num(p.buy)} ${esc(p.cur)}</b>${extra.length ? '　·　' + extra.join('　·　').replace(/<span>/g, '').replace(/<\/span>/g, '') : ''}<br><span class="meta">${esc(p.note || '')}</span></div>
+      <div class="why">${esc(p.why)}</div><div class="risk">风险：${esc(p.risk)}</div></div>`;
+  }).join('');
+  return `<div class="sty${idx === 0 ? ' on' : ''}" data-i="${idx}">
+    <div class="card"><h2>${esc(st.name)}</h2><div class="note" style="margin-top:6px">${esc(st.desc)}</div>
+    <div class="rule"><b>买入规则：</b>${esc(st.rule)}</div></div>
+    <div style="overflow-x:auto;margin-top:10px"><table><tr><th>#</th><th class="l">股票</th><th>市场</th><th class="l">行业</th><th>现价</th><th>参考买入价</th>${hiTh}${stopTh}${metricTh}</tr>${rows}</table>
+    <div class="meta" style="margin-top:4px">带 * 的现行为快照价（行情页暂无该股票报价）；参考买入价后括号内为现价相对买入价的偏离。</div></div>
+    ${cards}</div>`;
+}
+function render() {
+  $('meta').textContent = `快照生成于 ${A.built}，选股与买入价基于 ${A.px_date} 收盘数据`;
+  $('intro').innerHTML = `<b style="font-size:14px">同一片股票池，8 种经典投资风格，每种 10 只，共 80 只</b><br>
+  股票池：发达市场（美国、日本、欧洲、英国、加拿大、澳洲）全部 ${A.n_universe.toLocaleString()} 只股票中，市值 ≥ 5 亿美元且成交活跃的 ${A.n_liquid.toLocaleString()} 只。每种风格按该风格创始人的原始规则用同一套数据筛选：每个风格内部行业互不相同，并逐只核对财报数据、剔除新兴市场业务和收购中的公司（见文末"剔除"表），最后人工复核新闻与风险。<br>
+  <b>每个买入价是怎么来的，写在各风格页顶的"买入规则"里。</b><br>
+  <span style="color:#a33">仅为基于公开数据的研究演示，不构成投资建议。数据可能有误，买卖前请自行核实。</span>`;
+  $('tabs').innerHTML = A.styles.map((s, i) => `<div class="tab${i === 0 ? ' on' : ''}" data-i="${i}">${esc(s.name)}</div>`).join('');
+  $('styles').innerHTML = A.styles.map((s, i) => renderStyle(s, i)).join('');
+  $('tabs').querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    $('tabs').querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    $('styles').querySelectorAll('.sty').forEach(x => x.classList.toggle('on', x.dataset.i === t.dataset.i));
+  });
+  $('rej').innerHTML = '<tr><th class="l">公司</th><th class="l">剔除原因</th></tr>' + A.excluded.map(r => `<tr><td class="l">${esc(r[0])}</td><td class="l">${esc(r[1])}</td></tr>`).join('');
+}
+fetch('ai.json?t=' + Date.now()).then(r => r.json()).then(a => { A = a; render();
+  fetch('data.json?t=' + Date.now()).then(r => r.json()).then(d => { Q = d.q || {}; render(); }).catch(() => {});
+}).catch(e => $('err').textContent = '加载失败：' + e);
+</script>
+</body>
+</html>

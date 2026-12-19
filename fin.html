@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>财报分项对比</title>
+<style>
+:root{--line:#e3e5ea;--muted:#888}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#222}
+header{padding:12px 18px 8px;border-bottom:1px solid var(--line);background:#fff}
+h1{font-size:20px;margin:0 10px 0 0;display:inline-block}
+.meta{color:var(--muted);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px}
+input,select,button{font:inherit}
+.btn{border:1px solid #2b4c7e;color:#2b4c7e;background:#fff;padding:3px 10px;border-radius:4px;cursor:pointer;text-decoration:none}
+.seg button{border:1px solid var(--line);background:#fff;padding:3px 12px;cursor:pointer;margin-right:-1px}
+.seg button.on{background:#2b4c7e;color:#fff;border-color:#2b4c7e}
+#pick{position:relative}
+#q{width:280px;padding:4px 8px}
+#sug{position:absolute;top:100%;left:0;z-index:9;background:#fff;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.12);min-width:420px;display:none}
+#sug div{padding:5px 9px;cursor:pointer;white-space:nowrap}
+#sug div.on,#sug div:hover{background:#eaf0fb}
+.tk{color:#2b6b2e;font-weight:600}
+.sel{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:#eef2f8;border:1px solid #cdd8ea;border-radius:12px;padding:2px 4px 2px 10px}
+.chip b{cursor:pointer;color:#888;margin-left:6px;padding:0 4px}
+main{padding:6px 18px 30px;overflow-x:auto}
+table{border-collapse:collapse;margin-top:8px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{background:#fafbfd;font-weight:600}
+th.l,td.l{text-align:left}
+th.co{border-left:2px solid #c9d3e3;text-align:center}
+td.first{border-left:2px solid #c9d3e3}
+tr.sub td{background:#fcfcfd;font-size:12px}
+.tog{cursor:pointer;color:#2b4c7e;font-weight:600}
+tr.grp td{background:#f1f4f9;color:#2b4c7e;font-weight:700;text-align:left}
+td.it{position:sticky;left:0;background:#fff;z-index:1}
+.neg{color:#d0312d}
+.na{color:#ccc}
+#note{margin-top:14px;color:#666;font-size:12px;line-height:1.7}
+#err{color:#c00}
+</style>
+</head>
+<body>
+<header>
+  <h1>财报分项对比</h1><span class="meta" id="meta">加载中……</span> <span id="err"></span>
+  <div class="bar">
+    <span id="pick"><input id="q" placeholder="输入代码或公司名，回车添加（最多 8 只）" autocomplete="off"><div id="sug"></div></span>
+    <button class="btn" id="peer" title="按成交额加入与第一只股票同一细分行业的其他公司">＋同行业</button>
+    <button class="btn" id="clear">清空</button>
+    <span class="seg" id="per"><button data-v="A">年度</button><button data-v="Q">季度</button></span>
+    <label>每家显示 <select id="n"><option value="1">最近 1 期</option><option value="2">最近 2 期</option><option value="4">最近 4 期</option><option value="8">全部</option></select></label>
+    <label><input type="checkbox" id="hideEmpty"> 隐藏都没有数据的项目</label>
+    <a class="btn" href="index.html">← 返回行情监控</a>
+  </div>
+  <div class="sel" id="sel"></div>
+</header>
+<main>
+  <div id="out"></div>
+  <div id="note">
+    说明：数据来自 Yahoo 标准化利润表（各市场统一口径），已收录 Yahoo 利润表里所有有数据的科目（Yahoo 不提供营业成本的料工费等下级明细）；除“营业收入”和“营收同比”外，各项均为<b>占营业收入的百分比</b>，用于比较收入与成本结构。<br>
+    · 营业成本 + 毛利 = 营业收入；“营业费用合计”是销售、管理、研发等期间费用之和，不含营业成本；“成本费用合计”是营业成本加营业费用。<br>
+    · 各公司财年截止月份不同，表头是期末日期；季度为单季数据，Yahoo 只提供最近 5 个季度，更早的季度会随每次更新逐步累积。<br>
+    · 银行、保险等金融企业的“营业收入”是净收入口径，成本结构与一般企业不能直接比较；看“净利息收入”“非利息支出”“信贷损失拨备”更合适。<br>
+    · A 股为沪深主板、创业板和科创板（不含北交所），科目按 Yahoo 口径归类，与年报原表可能略有出入：A 股的“其他营业费用”主要是税金及附加（如白酒的消费税）。Yahoo 的 A 股数据偶有明显错误（例如个别年份营收与季度数对不上），异常数字请以年报为准。<br>
+    · 还没抓到数据的股票：本机监控程序在运行时会立即抓取，否则要等后台按成交额顺序补到。
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MK={CN:'A股',US:'美国',UK:'英国',JP:'日本',CA:'加拿大',AU:'澳大利亚',EU:'欧洲',LA:'拉美'};
+const ROWS=[
+ ['g','收入端'],
+ ['REV','营业收入（本币）','amt'],['YOY','营收同比','yoy'],
+ ['InterestIncome','利息收入'],['NetInterestIncome','净利息收入（利息收入−利息支出）'],['NonInterestIncome','非利息收入（金融业）'],
+ ['g','成本端'],
+ ['CostOfRevenue','营业成本','c',[['Fuel','燃油'],['SalariesAndWages','薪酬'],['RentExpenseSupplemental','租金'],['RentAndLandingFees','租金及起降费'],
+   ['ReconciledDepreciation','折旧摊销合计（现金流量表口径）'],['DepreciationAndAmortizationInIncomeStatement','利润表中单列的折旧摊销'],
+   ['DepreciationAmortizationDepletionIncomeStatement','折旧摊销及折耗'],['DepreciationIncomeStatement','其中：折旧'],['Amortization','其中：摊销'],
+   ['AmortizationOfIntangiblesIncomeStatement','其中：无形资产摊销'],
+   ['ExciseTaxes','消费税'],['OtherTaxes','税金及附加 / 其他税费'],['NetPolicyholderBenefitsAndClaims','保险赔付（净额）'],
+   ['PolicyholderBenefitsGross','保险赔付（总额）'],['PolicyholderBenefitsCeded','分出保险赔付'],['LossAdjustmentExpense','理赔费用'],
+   ['InsuranceAndClaims','保险及赔付'],['StockBasedCompensation','股权激励']]],
+ ['SellingGeneralAndAdministration','销售及管理费用','c',[['SellingAndMarketingExpense','销售费用'],['GeneralAndAdministrativeExpense','管理费用'],['OtherGandA','其他管理费用']]],
+ ['ResearchAndDevelopment','研发费用','c'],['OtherOperatingExpenses','其他营业费用','c'],
+ ['OperatingExpense','营业费用合计','c'],
+ ['NonInterestExpense','非利息支出（金融业）','c',[['SalariesAndWages','薪酬'],['OccupancyAndEquipment','场地及设备'],
+   ['ProfessionalExpenseAndContractServicesExpense','专业服务及外包'],['OtherNonInterestExpense','其他非利息支出']]],
+ ['ProvisionForDoubtfulAccounts','信贷损失拨备','c'],
+ ['InterestExpense','利息支出','c'],['TaxProvision','所得税','c'],['TotalExpenses','成本费用合计','c'],
+ ['g','营业外及一次性项目'],
+ ['NetNonOperatingInterestIncomeExpense','营业外净利息（正数为净收入）','',[['InterestIncomeNonOperating','利息收入'],['InterestExpenseNonOperating','利息支出'],['TotalOtherFinanceCost','其他财务费用']]],
+ ['TotalUnusualItems','一次性项目合计（正数为净收益）','',[['SpecialIncomeCharges','特殊损益（负数为损失）'],['OtherSpecialCharges','其他特殊费用（正数为费用）'],
+   ['RestructuringAndMergernAcquisition','重组及并购费用'],['ImpairmentOfCapitalAssets','资产减值'],['WriteOff','核销'],
+   ['GainOnSaleOfPPE','出售固定资产收益'],['GainOnSaleOfBusiness','出售业务收益'],['GainOnSaleOfSecurity','证券投资收益']]],
+ ['EarningsFromEquityInterest','联营及合营企业收益'],
+ ['OtherNonOperatingIncomeExpenses','其他营业外收支（正数为收入）','',[['OtherIncomeExpense','其他收支合计']]],
+ ['g','利润'],
+ ['GrossProfit','毛利','p'],['NormalizedEBITDA','EBITDA（调整后）','p'],['EBIT','息税前利润（EBIT）','p'],['OperatingIncome','营业利润','p'],
+ ['PretaxIncome','税前利润','p'],['NetIncome','净利润（含少数股东）','p',[['MinorityInterests','少数股东损益（负数为归少数股东）']]],
+ ['NetIncomeCommonStockholders','归母净利润','p']];const SUBNOTE={CostOfRevenue:'Yahoo 没有营业成本的下级科目；以下是它按性质列示的补充项，可能同时含营业成本和期间费用中的部分，不一定加总等于营业成本'};const BG={c:'#fde3e1',p:'#dff3e4','':'#e3ecfa'};
+const S={t:[],p:'A',n:4,hideEmpty:true,open:[]};
+let IDX=null,KI={},BYT={},SH={},LOCAL=null,PENDING=new Set(),FAILED=new Set();
+
+function readHash(){const h=new URLSearchParams(location.hash.slice(1));
+  try{const o=JSON.parse(localStorage.getItem('fs_opt')||'{}');if(o.hideEmpty!==undefined)S.hideEmpty=o.hideEmpty;if(Array.isArray(o.open))S.open=o.open}catch(e){}
+  if(h.get('t'))S.t=h.get('t').split(',').filter(Boolean).slice(0,8);if(h.get('p'))S.p=h.get('p')==='Q'?'Q':'A';if(h.get('n'))S.n=+h.get('n')||4;if(h.get('o')!=null)S.open=h.get('o').split(',').filter(Boolean)}
+function writeHash(){history.replaceState(null,'','#t='+S.t.join(',')+'&p='+S.p+'&n='+S.n+(S.open.length?'&o='+S.open.join(','):''));localStorage.setItem('fs_opt',JSON.stringify({hideEmpty:S.hideEmpty,open:S.open}))}
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src+'?t='+Date.now();e.onload=()=>{e.remove();ok()};e.onerror=()=>{e.remove();no(new Error('无法加载 '+src))};document.head.appendChild(e)})}
+async function getFile(name){
+  if(location.protocol==='file:'){await loadScript('fs/'+name+'.js');return window.__FS[name]}
+  const r=await fetch('fs/'+name+'.json?v='+encodeURIComponent(IDX?IDX.built:Date.now()));if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+const shardOf=t=>{let h=0;for(const ch of t)h=(h*31+ch.charCodeAt(0))%IDX.shards;return String(h).padStart(2,'0')};
+async function recOf(t){const k=shardOf(t);if(!SH[k])SH[k]=await getFile(k);return SH[k][t]||null}
+
+async function findLocal(){if(LOCAL!==null)return LOCAL;LOCAL='';
+  for(const p of [19766,29766,39766]){try{const u='http://127.0.0.1:'+p;const r=await fetch(u+'/status');if(r.ok){LOCAL=u;break}}catch(e){}}return LOCAL}
+async function fetchMissing(ts){ts=ts.filter(t=>!PENDING.has(t)&&!FAILED.has(t));if(!ts.length)return;
+  const api=await findLocal();if(!api){ts.forEach(t=>FAILED.add(t));render();return}
+  ts.forEach(t=>PENDING.add(t));render();
+  try{const r=await fetch(api+'/fs?t='+encodeURIComponent(ts.join(',')));const j=await r.json();
+    for(const t of ts){if(j[t]){const k=shardOf(t);(SH[k]=SH[k]||{})[t]=j[t]}else FAILED.add(t)}}
+  catch(e){ts.forEach(t=>FAILED.add(t))}
+  ts.forEach(t=>PENDING.delete(t));render()}
+
+const fmtAmt=v=>{if(v==null)return'';const a=Math.abs(v);return a>=1e8?(v/1e8).toLocaleString('zh-CN',{maximumFractionDigits:a>=1e11?0:1})+'亿':(v/1e4).toLocaleString('zh-CN',{maximumFractionDigits:0})+'万'};
+const val=(row,k)=>{if(k==='REV'){const a=row[KI.OperatingRevenue],b=row[KI.TotalRevenue];return a!=null?a:b}return KI[k]==null?null:row[KI[k]]};
+function perLabel(d,p){const y=d.slice(0,4),m=d.slice(5,7);return p==='A'?`FY${y}${m==='12'?'':'（'+(+m)+'月止）'}`:`${y}Q${Math.ceil(+m/3)}`}
+function yoyOf(list,i,p){const d=list[i][0],r=val(list[i][1],'REV');if(r==null)return null;
+  let prev=null;if(p==='A')prev=i>0?list[i-1]:null;
+  else{const tgt=new Date(d).getTime()-365*864e5;prev=list.find(x=>Math.abs(new Date(x[0]).getTime()-tgt)<25*864e5)||null}
+  const pr=prev?val(prev[1],'REV'):null;return pr?(r/pr-1)*100:null}
+
+async function render(){writeHash();
+  [...$('per').children].forEach(b=>b.classList.toggle('on',b.dataset.v===S.p));$('n').value=String(S.n);$('hideEmpty').checked=S.hideEmpty;
+  $('sel').innerHTML=S.t.map(t=>{const s=BYT[t];return`<span class="chip"><span class="tk">${esc(t)}</span> ${esc(s?s[1].slice(0,24):'')}<b data-x="${esc(t)}" title="移除">×</b></span>`}).join('');
+  if(!S.t.length){$('out').innerHTML='<p class="meta" style="margin-top:14px">在上方输入代码或公司名添加股票。示例：<a href="#t=AAPL,MSFT,GOOGL&p=A&n=4">苹果/微软/谷歌</a>　<a href="#t=600519.SS,000858.SZ,000568.SZ,DEO&p=A&n=2">白酒与帝亚吉欧</a>　<a href="#t=300750.SZ,002594.SZ,TSLA,7203.T&p=A&n=2">比亚迪/宁德/特斯拉/丰田</a>　<a href="#t=WMT,COST,TGT,DG&p=A&n=1">美国零售</a>　<a href="#t=7203.T,7267.T,TSLA&p=A&n=2">车企</a></p>';return}
+  const recs=await Promise.all(S.t.map(t=>recOf(t).catch(()=>null)));
+  const miss=S.t.filter((t,i)=>!recs[i]||(recs[i].v||1)<(IDX.ver||1));if(miss.length)fetchMissing(miss);
+  const cols=S.t.map((t,i)=>{const r=recs[i];const list=r?(r[S.p]||[]):[];const idx=list.map((_,j)=>j).reverse().slice(0,S.n);return{t,r,list,idx}});
+  let h='<table><thead><tr><th class="l it" rowspan="2">项目</th>';
+  for(const c of cols){const s=BYT[c.t]||[];const sp=Math.max(1,c.idx.length);
+    h+=`<th class="co" colspan="${sp}"><span class="tk">${esc(c.t)}</span> ${esc((s[1]||'').slice(0,22))}<div class="meta">${esc(MK[s[2]]||s[2]||'')} · ${esc(s[3]||'')}${c.r&&c.r.c?' · '+esc(c.r.c):''}</div></th>`}
+  h+='</tr><tr>';
+  for(const c of cols){if(!c.idx.length){h+=`<th class="co meta">${PENDING.has(c.t)?'正在抓取……':FAILED.has(c.t)||c.r?'暂无'+(S.p==='A'?'年度':'季度')+'数据':'暂无数据'}</th>`;continue}
+    c.idx.forEach((j,k)=>{h+=`<th class="${k?'':'co'}" title="期末 ${c.list[j][0]}">${perLabel(c.list[j][0],S.p)}</th>`})}
+  h+='</tr></thead><tbody>';
+  const total=cols.reduce((a,c)=>a+Math.max(1,c.idx.length),0);
+  const line=(k,name,kind)=>{let any=false,cells='';
+    for(const c of cols){if(!c.idx.length){cells+='<td class="first na">—</td>';continue}
+      c.idx.forEach((j,n)=>{const row=c.list[j][1],rev=val(row,'REV');let txt='',cl=n?'':'first',st='';
+        if(kind==='amt'){const v=rev;if(v!=null){any=true;txt=fmtAmt(v)}}
+        else if(kind==='yoy'){const g=yoyOf(c.list,j,S.p);if(g!=null){any=true;txt=(g>0?'+':'')+g.toFixed(1)+'%';if(g<0)cl+=' neg'}}
+        else{const v=val(row,k);if(v!=null&&rev){any=true;const pc=v/rev*100;txt=pc.toFixed(1)+'%';if(pc<0)cl+=' neg';
+          const w=Math.min(100,Math.abs(pc));st=`background:linear-gradient(90deg,${pc<0?'#f6d3d1':BG[kind||'']} ${w}%,transparent ${w}%)`}}
+        cells+=`<td class="${cl}${txt?'':' na'}" style="${st}">${txt||'—'}</td>`})}
+    return{any,cells}};
+  for(const [k,name,kind,subs] of ROWS){
+    if(k==='g'){h+=`<tr class="grp"><td class="it">${name}</td><td colspan="${total}"></td></tr>`;continue}
+    const main=line(k,name,kind);
+    const kids=(subs||[]).map(([sk,sn])=>[sn,line(sk,sn,kind)]).filter(x=>x[1].any);
+    if(!main.any&&!kids.length&&S.hideEmpty)continue;
+    const open=S.open.includes(k);
+    const label=subs?(kids.length?`<span class="tog" data-k="${k}">${open?'▾':'▸'} ${name}</span> <span class="meta">${kids.length} 项细分</span>`:`${name} <span class="meta">（Yahoo 无细分）</span>`):name;
+    h+=`<tr><td class="l it">${label}</td>${main.cells}</tr>`;
+    if(open&&kids.length){if(SUBNOTE[k])h+=`<tr class="sub"><td class="l it meta" colspan="${total+1}" style="white-space:normal">${SUBNOTE[k]}</td></tr>`;
+      for(const [sn,x] of kids)h+=`<tr class="sub"><td class="l it">　· ${sn}</td>${x.cells}</tr>`}}  $('out').innerHTML=h+'</tbody></table>'}
+
+function add(t){if(!t||S.t.includes(t))return;if(S.t.length>=8){alert('最多比较 8 只');return}S.t.push(t);render()}
+function suggest(){const q=$('q').value.trim();const box=$('sug');if(!q){box.style.display='none';return}
+  const u=q.toUpperCase(),l=q.toLowerCase();
+  const a=IDX.list.filter(s=>s[0].toUpperCase().startsWith(u)),b=IDX.list.filter(s=>!s[0].toUpperCase().startsWith(u)&&s[1].toLowerCase().includes(l));
+  const res=[...a.sort((x,y)=>x[0].length-y[0].length),...b].slice(0,12);
+  box.innerHTML=res.map((s,i)=>`<div class="${i?'':'on'}" data-t="${esc(s[0])}"><span class="tk">${esc(s[0])}</span> ${esc(s[1].slice(0,36))} <span class="meta">${esc(MK[s[2]]||s[2])} · ${esc(s[3])}${s[4]?'':' · 尚未抓取'}</span></div>`).join('');
+  box.style.display=res.length?'block':'none'}
+
+async function init(){
+  readHash();
+  try{IDX=await getFile('index')}catch(e){$('err').textContent='数据加载失败：'+e.message;return}
+  IDX.keys.forEach((k,i)=>KI[k]=i);IDX.list.forEach(s=>BYT[s[0]]=s);
+  $('meta').textContent=`已有 ${IDX.n} 只股票的利润表（共 ${IDX.list.length} 只），更新于 ${IDX.built}`;
+  $('q').oninput=suggest;
+  $('q').onkeydown=e=>{const items=[...$('sug').children];let i=items.findIndex(x=>x.classList.contains('on'));
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!items.length)return;items[i]?.classList.remove('on');i=(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;items[i].classList.add('on')}
+    else if(e.key==='Enter'){const it=items[i]||items[0];const t=it?it.dataset.t:$('q').value.trim().toUpperCase();if(BYT[t]){add(t);$('q').value='';$('sug').style.display='none'}}
+    else if(e.key==='Escape')$('sug').style.display='none'};
+  $('sug').onmousedown=e=>{const d=e.target.closest('div[data-t]');if(d){add(d.dataset.t);$('q').value='';$('sug').style.display='none'}};
+  $('q').onblur=()=>setTimeout(()=>$('sug').style.display='none',150);
+  $('sel').onclick=e=>{const x=e.target.dataset.x;if(x){S.t=S.t.filter(t=>t!==x);render()}};
+  $('clear').onclick=()=>{S.t=[];render()};
+  $('peer').onclick=()=>{const f=BYT[S.t[0]];if(!f||!f[3]){alert('先添加一只股票');return}
+    const peers=IDX.list.filter(s=>s[3]===f[3]&&!S.t.includes(s[0])).sort((a,b)=>(b[4]-a[4])||((a[2]===f[2])?-1:0)).slice(0,Math.max(0,Math.min(4,8-S.t.length)));
+    peers.forEach(s=>S.t.push(s[0]));render()};
+  $('per').onclick=e=>{const v=e.target.dataset.v;if(v){S.p=v;render()}};
+  $('n').onchange=()=>{S.n=+$('n').value;render()};
+  $('out').onclick=e=>{const k=e.target.closest('.tog')?.dataset.k;if(!k)return;S.open=S.open.includes(k)?S.open.filter(x=>x!==k):[...S.open,k];render()};
+  $('hideEmpty').onchange=()=>{S.hideEmpty=$('hideEmpty').checked;render()};
+  window.onhashchange=()=>{readHash();render()};
+  render()}
+init();
+</script>
+</body>
+</html>
