@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>宏观监测：美国投资周期与消费</title>
+<style>
+:root{--line:#e3e5ea;--muted:#888;--good:#1f8a4c;--bad:#d0312d;--mid:#8a6d1f}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#222;background:#f6f7f9}
+header{padding:12px 18px 8px;border-bottom:1px solid var(--line);background:#fff}
+h1{font-size:20px;margin:0 10px 0 0;display:inline-block}
+h2{font-size:16px;margin:18px 0 8px}
+.meta{color:var(--muted);font-size:12px}
+.btn{border:1px solid #2b4c7e;color:#2b4c7e;background:#fff;padding:3px 10px;border-radius:4px;cursor:pointer;text-decoration:none}
+main{padding:6px 18px 30px;max-width:1280px}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-top:10px}
+.big{font-size:18px;font-weight:700}
+.on{color:var(--good)}.off{color:#666}
+.kv{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:6px}
+.kv div b{font-size:15px}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{background:#fafbfd;font-weight:600;white-space:nowrap}
+td{white-space:nowrap}
+td.l,td.ev{white-space:normal}
+th.l,td.l{text-align:left}
+td.ev{font-size:12px;color:#555;text-align:left;max-width:420px}
+tr.grp td{background:#f1f4f9;color:#2b4c7e;font-weight:700;text-align:left}
+.sig{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.sig.good{background:#dff3e4;color:var(--good)}.sig.bad{background:#fde3e1;color:var(--bad)}.sig.mid{background:#f6efd9;color:var(--mid)}.sig.ref{background:#eee;color:#777}
+.rule{color:#999;font-size:12px}
+.neg{color:var(--bad)}
+#note{margin-top:14px;color:#666;font-size:12px;line-height:1.8}
+#err{color:#c00}
+svg text{font-size:10px;fill:#999}
+.sum{margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>宏观监测</h1><span class="meta" id="meta">加载中……</span> <span id="err"></span>
+  <div style="margin-top:6px"><a class="btn" href="index.html">← 返回行情监控</a></div>
+</header>
+<main>
+  <div class="card" id="regime"></div>
+  <div class="card" id="risk3"></div>
+  <h2>监测指标</h2>
+  <div class="meta">标准分 = 最新值相对 1996 年以来历史的偏离（σ），已按方向调整：正数表示对股市或投资有利。≥0.5 记为“利好”，≤−0.5 记为“利空”。悬停走势图可看数值；灰色阴影为投资主导期。</div>
+  <div id="tab"></div>
+  <h2>五大云厂资本开支（单季，十亿美元）</h2>
+  <div id="capex"></div>
+  <h2>信贷与房地产周期</h2>
+  <div class="meta">标准分相对 1960 年以来历史（偿债比率 2002 年起），正数表示风险更低。这组指标针对的是 10 年级别的信贷与房地产周期，目的是预警系统性风险，对常规择时无效；灰色阴影为 NBER 衰退期。</div>
+  <div id="ktab"></div>
+  <h2>美国消费监测</h2>
+  <div class="meta">标准分相对 1996 年以来历史（剔除 2020–2021 年疫情扭曲），正数表示消费更强；“背景”类只展示，不给方向。走势图灰色阴影为 NBER 衰退期。这些指标只做状态监测，没有做过对股市的回测。</div>
+  <div class="sum" id="csum"></div>
+  <div id="ctab"></div>
+  <div id="note">
+    <b>投资主导期的定义</b>：只看发生在美国境内的投资（BEA 私人非住宅固定投资），同时满足两条：近 4 季实际投资增速比实际 GDP 增速高 2 个百分点以上；近 4 季投资对 GDP 增长的贡献高于 1996 年以来的中位数。GDP 初值在季度结束后约 1 个月发布，之后还会修订。<br>
+    <b>检验方法</b>：1996 年以来的月度数据，按实际发布滞后对齐，预测标普 500 未来 12 个月超额收益（相对短期国债），t 值用 Newey-West 调整；样本外 R² 为 2005 年起扩展窗口滚动估计，与历史均值比较。“领先本土投资”指控制投资自身惯性后，对未来 4 季非住宅投资增速的解释力。<br>
+    <b>注意</b>：1996 年以来只有约 7 段投资主导期，12 个月收益样本高度重叠，独立证据很少；共测了 17 个指标，存在多重检验问题。金融条件更适合当风控开关：仍宽松就持有，明显收紧是最可靠的离场信号；利润和订单只用来确认方向；云厂资本开支加速到极端水平应视为警示，而不是加仓理由。<br>
+    <b>信贷与房地产周期</b>：数据来自 BIS（信贷/GDP 缺口、偿债比率、实际住宅价格）和 FRED 资金流量表。信贷/GDP 缺口超过 2pp 是 BIS 的银行危机预警线，超过 10pp 为高危；1960 年以来只触发过两次（1985–88、2006–08）。<br>
+    数据：FRED（BEA、BLS、芝加哥联储、美联储、亚特兰大联储、人口普查局、费城联储、密歇根大学）、SEC XBRL 财报和 BIS，每 6 小时检查一次更新。仅供研究参考，不构成投资建议。
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const GRP={stock:'第一类：投资主导期内领先美股',contra:'反向信号',invest:'领先美国本土投资（不直接预测美股）',ref:'背景参考（检验无效）'};
+const SIG={good:'利好',bad:'利空',mid:'中性',ref:'仅参考'};
+const f1=v=>v==null?'—':(+v).toFixed(Math.abs(v)>=100?0:(Math.abs(v)>=10?1:2));
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src+'?t='+Date.now();e.onload=()=>{e.remove();ok()};e.onerror=()=>{e.remove();no(new Error('无法加载 '+src))};document.head.appendChild(e)})}
+async function getData(){
+  if(location.protocol==='file:'){await loadScript('macro.js');return window.__MACRO}
+  const r=await fetch('macro.json?t='+Date.now());if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+function qToMonths(q){const y=q.slice(0,4),s=(+q[5]-1)*3;return [1,2,3].map(i=>y+'-'+String(s+i).padStart(2,'0'))}
+function spark(series,onSet,unit,w=260,h=54){
+  if(!series.length)return'';
+  // 纵轴取 1%–99% 分位，避免疫情期间的极端值把其余走势压成一条线
+  const vs=series.map(p=>p[1]),sv=[...vs].sort((a,b)=>a-b),q=p=>sv[Math.min(sv.length-1,Math.floor(p*(sv.length-1)))];
+  let lo=Math.min(q(.01),vs[vs.length-1]),hi=Math.max(q(.99),vs[vs.length-1]);if(hi===lo){hi+=1;lo-=1}
+  const n=series.length,X=i=>i/(n-1)*(w-2)+1,Y=v=>h-4-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(h-12);
+  let bg='',i0=null;
+  series.forEach((p,i)=>{const on=onSet.has(p[0]);if(on&&i0===null)i0=i;if((!on||i===n-1)&&i0!==null){const i1=on?i:i-1;bg+=`<rect x="${X(i0)}" y="0" width="${Math.max(1,X(i1)-X(i0))}" height="${h}" fill="#e6e8ee"/>`;i0=null}});
+  const zero=lo<0&&hi>0?`<line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#bbb" stroke-dasharray="2,2"/>`:'';
+  const d=series.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+  const last=series[n-1];
+  const tip=`${series[0][0]} 至 ${last[0]}，区间 ${f1(lo)}${unit} ~ ${f1(hi)}${unit}`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><title>${esc(tip)}</title>${bg}${zero}<path d="${d}" fill="none" stroke="#2b4c7e" stroke-width="1.2"/><circle cx="${X(n-1)}" cy="${Y(last[1])}" r="2.5" fill="#d0312d"/><text x="1" y="9">${series[0][0].slice(0,4)}</text><text x="${w-26}" y="9">${last[0].slice(0,4)}</text></svg>`}
+function regimeChart(hist,w=820,h=130){
+  const n=hist.length,vs=hist.flatMap(r=>[r.inv4,r.gdp4]);const lo=Math.min(...vs,-2),hi=Math.max(...vs);
+  const X=i=>30+i/(n-1)*(w-40),Y=v=>h-16-(v-lo)/(hi-lo)*(h-26);
+  let bg='';hist.forEach((r,i)=>{if(r.on)bg+=`<rect x="${X(i)-(w-40)/(n-1)/2}" y="0" width="${(w-40)/(n-1)}" height="${h-16}" fill="#dff3e4"/>`});
+  const line=(k,c)=>`<path d="${hist.map((r,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(r[k]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="1.5"/>`;
+  let ax='';for(let i=0;i<n;i++)if(hist[i].q.endsWith('Q1')&&+hist[i].q.slice(0,4)%4===0)ax+=`<text x="${X(i)-10}" y="${h-3}">${hist[i].q.slice(0,4)}</text>`;
+  const yt=[lo,0,hi].map(v=>`<text x="0" y="${Y(v)+3}">${v.toFixed(0)}%</text>`).join('');
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${bg}<line x1="30" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#bbb"/>${line('inv4','#2b4c7e')}${line('gdp4','#d08a2d')}${ax}${yt}</svg>
+  <div class="meta"><span style="color:#2b4c7e">━ 非住宅投资近 4 季实际增速</span>　<span style="color:#d08a2d">━ 实际 GDP 近 4 季增速</span>　<span style="background:#dff3e4;padding:0 6px">投资主导期</span></div>`}
+const KSIG={good:'低风险',bad:'高风险',mid:'中性',ref:'仅参考'};
+const CGRP={c_inc:'收入与工资',c_sp:'消费支出',c_job:'就业',c_cred:'信心与信贷'};
+const CSIG={good:'偏强',bad:'偏弱',mid:'中性',ref:'背景'};
+const nextM=m=>{let y=+m.slice(0,4),k=+m.slice(5)+1;if(k>12){k=1;y++}return y+'-'+String(k).padStart(2,'0')};
+function table(all,groups,labels,shade,evHead){
+  let h=`<table><thead><tr><th class="l">指标</th><th>最新值</th><th>数据期</th><th>上期</th><th>标准分</th><th>历史分位</th><th>信号</th><th class="l">走势（2000 年起）</th><th class="l">${evHead}</th></tr></thead><tbody>`;
+  for(const g of Object.keys(groups)){const rows=all.filter(i=>i.grp===g);if(!rows.length)continue;
+    h+=`<tr class="grp"><td colspan="9">${groups[g]}</td></tr>`;
+    for(const i of rows){const u=i.unit==='pp'?'':i.unit;
+      h+=`<tr><td class="l"><b>${esc(i.name)}</b>${i.rule?'<div class="rule">'+esc(i.rule)+'</div>':''}</td>
+      <td><b class="${i.value<0?'neg':''}">${f1(i.value)}${u}</b></td><td>${esc(i.asof)}</td><td>${f1(i.prev)}${u}<div class="rule">${i.freq==='Q'?'上一季':'3 个月前'}</div></td>
+      <td>${i.z==null?'—':(i.z>0?'+':'')+i.z}</td><td>${Math.round(i.pct*100)}%</td><td><span class="sig ${i.sig}">${labels[i.sig]}</span></td>
+      <td class="l">${spark(i.series,shade,u)}</td><td class="ev">${esc(i.ev)}</td></tr>`}}
+  return h+'</tbody></table>'}
+function render(D){
+  const R=D.regime,L=R.last;
+  $('meta').textContent='数据更新于 '+new Date(D.built*1000).toLocaleString('zh-CN');
+  const onM=new Set(R.hist.filter(r=>r.on).flatMap(r=>qToMonths(r.q)));
+  const inv=D.ind.filter(i=>i.grp in GRP&&i.grp!=='ref'),good=inv.filter(i=>i.sig==='good').length,bad=inv.filter(i=>i.sig==='bad').length;
+  const nf=D.ind.find(i=>i.id==='nfci');
+  $('regime').innerHTML=`<div class="big ${R.on?'on':'off'}">${R.q}：${R.on?'处于美国本土投资主导期':'不在投资主导期'}</div>
+   <div class="kv"><div>非住宅投资近 4 季增速 <b>${f1(L.inv4)}%</b></div><div>实际 GDP 近 4 季增速 <b>${f1(L.gdp4)}%</b></div>
+   <div>差值 <b>${f1(L.inv4-L.gdp4)}</b> pp（门槛 2）</div><div>投资对 GDP 增长贡献 <b>${f1(L.c4)}</b> pp（门槛 ${f1(R.med)}）</div></div>
+   <div class="kv"><div>其中近 4 季增速：信息处理设备 <b>${f1(L.info4)}%</b></div><div>设备 <b>${f1(L.eq4)}%</b></div><div>知识产权 <b>${f1(L.ip4)}%</b></div><div>建筑 <b class="${L.st4<0?'neg':''}">${f1(L.st4)}%</b></div></div>
+   <div class="sum">指标汇总：利好 <b style="color:var(--good)">${good}</b> 个，利空 <b style="color:var(--bad)">${bad}</b> 个（不含背景参考）。${R.on?'':'<b>当前不在投资主导期，第一类指标历史上对美股无效，仅作观察。</b>'}${nf?`核心开关“金融条件”目前为 <b>${SIG[nf.sig]}</b>（标准分 ${nf.z>0?'+':''}${nf.z}）。`:''}</div>
+   <div style="margin-top:8px">${regimeChart(R.hist)}</div>
+   <div class="meta">1996 年以来的投资主导期：${R.periods.map(p=>p[0]===p[1]?p[0]:p[0]+'–'+p[1]).join('，')}</div>`;
+  if(D.risk3){const k=D.risk3,row=f=>`<div>${f.label} <b class="${f.on?'on':'off'}" style="${f.on?'':'color:#999'}">${f.on?'已触发':'未触发'}</b><div class="meta">${esc(f.v)}</div></div>`;
+   $('risk3').innerHTML=`<div class="big">繁荣顶部三因子：当前触发 <b class="${k.n>=2?'on':'off'}" style="${k.n>=2?'':'color:#999'}">${k.n} / 3</b></div>
+   <div class="kv" style="gap:6px 40px">${row(k.inv)}${row(k.credit)}${row(k.val)}</div>
+   <div class="meta">1870 年以来美国 14 次投资繁荣的检验：投资繁荣本身不预示下跌；危险的组合是“投资加速 + 信贷热 + 高估值”同时出现，150 年里只有 2006–07 年三样俱全，随后三年股票实际回报中位数 −20%、最大回撤 −45%。只触发两个因子（如 2000 年“高估值 + 投资加速”、当前）历史上对应温和调整而非危机。详见研究第 30 步。</div>`}
+  $('tab').innerHTML=table(D.ind,GRP,SIG,onM,'历史检验');
+  const recM=new Set((D.rec||[]).flatMap(([a,b])=>{const o=[];for(let m=a;m<=b;m=nextM(m))o.push(m);return o}));
+  const cons=D.ind.filter(i=>i.grp in CGRP&&i.sig!=='ref');
+  const cg=cons.filter(i=>i.sig==='good').length,cb=cons.filter(i=>i.sig==='bad').length;
+  $('csum').innerHTML=`共 ${cons.length} 个有方向的指标：偏强 <b style="color:var(--good)">${cg}</b> 个，偏弱 <b style="color:var(--bad)">${cb}</b> 个，其余中性。`
+    +(cons.filter(i=>i.sig==='bad').length?'偏弱的是：'+cons.filter(i=>i.sig==='bad').map(i=>esc(i.name)).join('、')+'。':'');
+  $('ctab').innerHTML=table(D.ind,CGRP,CSIG,recM,'说明');
+  $('ktab').innerHTML=table(D.ind,{credit:'信贷与房地产'},KSIG,recM,'历史检验');
+  const C=D.capex;
+  let c='<table><thead><tr><th class="l">公司</th>'+C.q.map(q=>`<th>${q}</th>`).join('')+'</tr></thead><tbody>';
+  for(const [nm,vs] of Object.entries(C.co))c+=`<tr><td class="l">${esc(nm)}</td>${vs.map(v=>`<td>${f1(v)}</td>`).join('')}</tr>`;
+  c+=`<tr><td class="l"><b>近 4 季合计</b></td>${C.total.map(v=>`<td><b>${f1(v)}</b></td>`).join('')}</tr>`;
+  c+=`<tr><td class="l">合计同比</td>${C.yoy.map(v=>`<td class="${v<0?'neg':''}">${v==null?'—':f1(v)+'%'}</td>`).join('')}</tr></tbody></table>`;
+  $('capex').innerHTML=c+'<div class="meta">现金流量表“购建固定资产”（亚马逊为“购建生产性资产”），按日历季度对齐；不含融资租赁，口径为全球支出。微软、甲骨文财年不同，季度按期末月份归属。</div>'}
+getData().then(render).catch(e=>{$('err').textContent='数据加载失败：'+e.message});
+</script>
+</body>
+</html>
