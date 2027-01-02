@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公司手册</title>
+<style>
+:root{--line:#e3e5ea;--muted:#888;--good:#1f8a4c;--bad:#d0312d}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#222;background:#f6f7f9}
+header{position:sticky;top:0;z-index:5;padding:8px 18px;border-bottom:1px solid var(--line);background:#fff}
+h1{font-size:18px;margin:0 10px 0 0;display:inline-block}
+h2{font-size:15px;margin:16px 0 6px;color:#2b4c7e}
+.meta{color:var(--muted);font-size:12px}
+.btn{border:1px solid #2b4c7e;color:#2b4c7e;background:#fff;padding:2px 10px;border-radius:4px;cursor:pointer;text-decoration:none;font-size:13px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:#2b4c7e;color:#fff}
+input[type=text]{padding:3px 6px;border:1px solid #bbb;border-radius:4px;width:240px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.az a{color:#2b4c7e;cursor:pointer;padding:0 3px;font-size:12px}
+main{padding:6px 18px 40px;max-width:1300px}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-top:10px}
+.title{font-size:20px;font-weight:700}
+.kv{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:4px}
+.kv span{white-space:nowrap}
+table{border-collapse:collapse;background:#fff;font-variant-numeric:tabular-nums}
+th,td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:#fafbfd;font-weight:600}
+td.l,th.l{text-align:left;position:sticky;left:0;background:#fff;min-width:150px}
+th.l{background:#fafbfd}
+tr.sub td.l{padding-left:20px;color:#555}
+tr.tot td{font-weight:600}
+tr.rt td{color:#444}
+.neg{color:var(--bad)}.pos{color:var(--good)}
+.scroll{overflow-x:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+textarea{width:100%;min-height:110px;font:13px/1.5 inherit;padding:6px;border:1px solid #bbb;border-radius:4px}
+#err{color:#c00}
+svg text{font-size:10px;fill:#888}
+.empty{color:#999;padding:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>公司手册</h1><span class="meta" id="meta">加载中……</span> <span id="err"></span>
+  <div class="row">
+    <a class="btn" href="index.html">← 行情监控</a>
+    <input type="text" id="q" list="dl" placeholder="输入代码或公司名，回车">
+    <datalist id="dl"></datalist>
+    <button class="btn" id="prev">← 上一家</button>
+    <button class="btn" id="next">下一家 →</button>
+    <button class="btn pri" id="readnext">标记已读并看下一家</button>
+    <label><input type="checkbox" id="skip"> 跳过已读</label>
+    <span class="meta" id="pos"></span>
+  </div>
+  <div class="row az" id="az"></div>
+</header>
+<main id="main"></main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MK = {US: '美国', JP: '日本', EU: '欧洲', UK: '英国', CA: '加拿大', AU: '澳洲'};
+let IDX, LIST = [], POS = {}, FSI = null, STATIC = null, DATA = null, LOCAL;
+const MN = {}, FS = {};
+const store = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } };
+let READ = store('mn_read'), NOTES = store('mn_notes');
+const saveRead = () => localStorage.setItem('mn_read', JSON.stringify(READ));
+const saveNotes = () => localStorage.setItem('mn_notes', JSON.stringify(NOTES));
+function hsh(t, n) { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % n; return h; }
+async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + u); return r.json(); }
+async function mnShard(t) { const i = hsh(t, IDX.shards); if (!MN[i]) MN[i] = await getJSON('mn/' + String(i).padStart(3, '0') + '.json?v=' + encodeURIComponent(IDX.built)); return MN[i]; }
+async function fsShard(t) {
+  if (!FSI) FSI = await getJSON('fs/index.json?t=' + Date.now()).catch(() => null);
+  if (!FSI) return {};
+  const i = hsh(t, FSI.shards); if (!FS[i]) FS[i] = await getJSON('fs/' + String(i).padStart(2, '0') + '.json?v=' + encodeURIComponent(FSI.built)).catch(() => ({}));
+  return FS[i];
+}
+async function local() {
+  if (LOCAL !== undefined) return LOCAL; LOCAL = null;
+  for (const p of [19766, 29766, 39766]) { try { const u = 'http://127.0.0.1:' + p; const r = await fetch(u + '/status'); if (r.ok) { LOCAL = u; break; } } catch (e) {} }
+  return LOCAL;
+}
+// ---------- 数字 ----------
+const isn = x => typeof x === 'number' && isFinite(x);
+function unitOf(vals) { const m = Math.max(0, ...vals.filter(isn).map(Math.abs)); return m >= 5e10 ? [1e9, '十亿'] : m >= 5e7 ? [1e6, '百万'] : [1e3, '千']; }
+function n0(v, sc) { if (!isn(v)) return ''; const x = v / sc; const s = Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1); return `<span class="${x < 0 ? 'neg' : ''}">${Number(s).toLocaleString()}</span>`; }
+const pc = (v, d = 1) => isn(v) ? `<span class="${v < 0 ? 'neg' : ''}">${(v * 100).toFixed(d)}%</span>` : '';
+const nx = (v, d = 2) => isn(v) ? `<span class="${v < 0 ? 'neg' : ''}">${v.toFixed(d)}</span>` : '';
+const dv = (a, b) => isn(a) && isn(b) && b !== 0 ? a / b : null;
+// ---------- 数据整理 ----------
+function series(rec, keys, per) {
+  // 返回 {dates:[...], get(k) -> 数组}
+  const rows = (rec && rec[per]) || [];
+  const ix = {}; keys.forEach((k, i) => ix[k] = i);
+  return { dates: rows.map(r => r[0]), get: k => rows.map(r => ix[k] == null ? null : r[1][ix[k]]) };
+}
+function merge(fsrec, mnrec, per) {
+  // 以日期合并利润表（fs）与资产负债表/现金流（mn）
+  const a = series(fsrec, FSI ? FSI.keys : [], per), b = series(mnrec, IDX.keys, per);
+  const dates = [...new Set([...a.dates, ...b.dates])].sort();
+  const pick = (s, k) => { const v = s.get(k), m = {}; s.dates.forEach((d, i) => m[d] = v[i]); return dates.map(d => m[d] == null ? null : m[d]); };
+  const has = k => (FSI && FSI.keys.includes(k)) ? pick(a, k) : pick(b, k);
+  return { dates, g: k => has(k) };
+}
+const first = (...arrs) => arrs[0].map((_, i) => { for (const a of arrs) if (isn(a[i])) return a[i]; return null; });
+// ---------- 表格 ----------
+function tbl(head, rows, sc) {
+  rows = rows.filter(r => r && (r[2] === 'hdr' || r[1].some(isn)));
+  rows = rows.filter((r, i) => r[2] !== 'hdr' || (rows[i + 1] && rows[i + 1][2] !== 'hdr'));
+  if (!rows.some(r => r[2] !== 'hdr')) return '<div class="empty">暂无数据</div>';
+  let h = '<table><tr><th class="l"></th>' + head.map(d => `<th>${esc(d)}</th>`).join('') + '</tr>';
+  for (const r of rows) {
+    const [label, vals, kind, cls] = r;
+    if (kind !== 'hdr' && !vals.some(isn)) continue;
+    if (kind === 'hdr') { h += `<tr><td class="l" style="color:#2b4c7e;font-weight:600">${label}</td>${head.map(() => '<td></td>').join('')}</tr>`; continue; }
+    const f = kind === 'pct' ? (v => pc(v)) : kind === 'x' ? (v => nx(v)) : kind === 'ps' ? (v => nx(v, 2)) : (v => n0(v, sc));
+    h += `<tr class="${cls || ''}"><td class="l">${label}</td>${vals.map(v => `<td>${f(v)}</td>`).join('')}</tr>`;
+  }
+  return h + '</table>';
+}
+function chart(px) {
+  if (!px || px.length < 3) return '<div class="empty">没有股价数据</div>';
+  const W = 900, H = 220, L = 46, B = 20, vs = px.map(p => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs), lg = $('logsc') && $('logsc').checked && lo > 0;
+  const f = v => lg ? Math.log(v) : v, a = f(lo), b = f(hi) === a ? a + 1 : f(hi);
+  const X = i => L + (W - L - 6) * i / (px.length - 1), Y = v => 6 + (H - B - 6) * (1 - (f(v) - a) / (b - a));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">`;
+  for (let k = 0; k <= 4; k++) { const v = lg ? Math.exp(a + (b - a) * k / 4) : lo + (hi - lo) * k / 4; const y = Y(v); s += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="#eee"/><text x="${L - 4}" y="${y + 3}" text-anchor="end">${v >= 100 ? v.toFixed(0) : v.toPrecision(3)}</text>`; }
+  px.forEach((p, i) => { if (p[0].endsWith('-01') && i % 1 === 0 && (+p[0].slice(0, 4)) % 2 === 0) s += `<text x="${X(i)}" y="${H - 5}" text-anchor="middle">${p[0].slice(0, 4)}</text>`; });
+  s += `<polyline fill="none" stroke="#2b4c7e" stroke-width="1.5" points="${px.map((p, i) => X(i).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>`;
+  return s + '</svg>';
+}
+// ---------- 页面 ----------
+function curOf(c) { return c === 'GBp' || c === 'GBX' ? ['GBP', 100] : c === 'ZAc' ? ['ZAR', 100] : c === 'ILA' ? ['ILS', 100] : [c, 1]; }
+async function show(t, push = true) {
+  const i = POS[t]; if (i == null) { $('err').textContent = '手册里没有 ' + t; return; }
+  $('err').textContent = ''; CUR = i;
+  if (push) history.replaceState(null, '', '#' + encodeURIComponent(t));
+  const it = LIST[i];
+  $('q').value = ''; navState();
+  $('main').innerHTML = '<div class="card">加载中……</div>';
+  let mn = null, fs = null;
+  try { mn = (await mnShard(t))[t] || null; } catch (e) {}
+  try { fs = (await fsShard(t))[t] || null; } catch (e) {}
+  if (!mn || !fs) {
+    const api = await local();
+    if (api) {
+      $('main').innerHTML = '<div class="card">这家公司的数据还没抓到，正在通过本机监控程序即时抓取……</div>';
+      try {
+        if (!mn) { const j = await (await fetch(api + '/mn?t=' + encodeURIComponent(t))).json(); mn = j[t] || null; }
+        if (!fs) { const j = await (await fetch(api + '/fs?t=' + encodeURIComponent(t))).json(); fs = j[t] || null; }
+      } catch (e) {}
+    }
+  }
+  if (CUR !== i) return;
+  render(it, mn, fs);
+}
+function render(it, mn, fs) {
+  const [t, name, m, cz, ind] = it;
+  const st = (STATIC && STATIC[t]) || {}, q = (DATA && DATA.q && DATA.q[t]) || null;
+  const A = merge(fs, mn, 'A'), Q = merge(fs, mn, 'Q');
+  const c = (mn && mn.c) || (fs && fs.c) || '';
+  let h = `<div class="card"><div class="title">${esc(name)} <span class="meta" style="font-size:14px">${esc(t)}</span></div>
+    <div class="kv meta"><span>${esc(MK[m] || m)}${cz ? ' · ' + esc(cz) : ''}</span><span>${esc(st.sec || '')}${st.sec ? ' / ' : ''}${esc(ind || st.ind || '')}</span>${st.hq ? `<span>总部：${esc(st.hq)}</span>` : ''}${st.adr ? '<span>存托凭证（ADR）</span>' : ''}${(st.rg || []).length ? `<span>主要地区：${esc(st.rg.join('、'))}</span>` : ''}<span>财报币种：${esc(c || '—')}</span></div>
+    ${st.b ? `<div style="margin-top:6px">${esc(st.b)}</div>` : ''}
+    ${st.k ? `<div class="meta" style="margin-top:4px">近期大幅波动：${esc(st.k)}</div>` : ''}
+    <div class="kv" style="margin-top:6px">${q ? `<span>现价 <b>${q.p}</b> ${esc(q.cur || '')}</span><span>当日 ${pc((q.ch || 0) / 100, 2)}</span>` : '<span class="meta">暂无实时行情</span>'}${isn(st.pe) ? `<span>PE（行情源）<b>${st.pe.toFixed(1)}</b></span>` : ''}${isn(st.ytd) ? `<span>年内 ${pc(st.ytd)}</span>` : ''}</div></div>`;
+  // ----- 年度 -----
+  const g = A.g, rev = first(g('OperatingRevenue'), g('TotalRevenue')), ni = g('NetIncomeCommonStockholders');
+  const eq = g('StockholdersEquity'), ta = g('TotalAssets'), sh = g('OrdinarySharesNumber'), fcf = g('FreeCashFlow');
+  const sc = unitOf([...rev, ...ta]), [S, U] = sc;
+  const D = A.dates.map(d => d.slice(0, 7));
+  const rows = (fn, arr) => arr.map(fn);
+  const ebitda = g('NormalizedEBITDA'), debt = g('TotalDebt'), cash = first(g('CashCashEquivalentsAndShortTermInvestments'), g('CashAndCashEquivalents'));
+  const nd = debt.map((v, i) => isn(v) || isn(cash[i]) ? (v || 0) - (cash[i] || 0) : null);
+  const divp = g('CashDividendsPaid');
+  if (!A.dates.length) h += '<div class="card empty">还没有这家公司的年度财报数据（可能尚未抓取，或 Yahoo 没有）。</div>';
+  else {
+    h += `<h2>利润表（年度，单位：${U} ${esc(c)}）</h2><div class="card scroll">` + tbl(D, [
+      ['营业收入', rev, 'n', 'tot'], ['营业成本', g('CostOfRevenue'), 'n', 'sub'], ['毛利', g('GrossProfit'), 'n', 'tot'],
+      ['销售及管理费用', g('SellingGeneralAndAdministration'), 'n', 'sub'], ['研发费用', g('ResearchAndDevelopment'), 'n', 'sub'],
+      ['营业利润', g('OperatingIncome'), 'n', 'tot'], ['利息支出', g('InterestExpense'), 'n', 'sub'], ['一次性项目', g('TotalUnusualItems'), 'n', 'sub'],
+      ['税前利润', g('PretaxIncome'), 'n'], ['所得税', g('TaxProvision'), 'n', 'sub'], ['归母净利润', ni, 'n', 'tot'],
+      ['EBITDA（标准化）', ebitda, 'n'], ['股权激励', g('StockBasedCompensation'), 'n', 'sub'],
+    ], S) + '</div>';
+    h += `<h2>资产负债表（年末，单位：${U} ${esc(c)}）</h2><div class="card scroll">` + tbl(D, [
+      ['现金及短期投资', cash, 'n'], ['应收账款', g('AccountsReceivable'), 'n', 'sub'], ['存货', g('Inventory'), 'n', 'sub'],
+      ['流动资产', g('CurrentAssets'), 'n', 'tot'], ['固定资产净额', g('NetPPE'), 'n'], ['商誉及无形资产', g('GoodwillAndOtherIntangibleAssets'), 'n'],
+      ['长期投资', g('InvestmentsAndAdvances'), 'n'], ['总资产', ta, 'n', 'tot'],
+      ['应付账款', g('AccountsPayable'), 'n', 'sub'], ['短期借款', g('CurrentDebtAndCapitalLeaseObligation'), 'n', 'sub'], ['流动负债', g('CurrentLiabilities'), 'n', 'tot'],
+      ['长期借款', g('LongTermDebtAndCapitalLeaseObligation'), 'n'], ['有息负债合计', debt, 'n'], ['总负债', g('TotalLiabilitiesNetMinorityInterest'), 'n', 'tot'],
+      ['少数股东权益', g('MinorityInterest'), 'n', 'sub'], ['留存收益', g('RetainedEarnings'), 'n', 'sub'], ['股东权益', eq, 'n', 'tot'],
+      ['有形净资产', g('TangibleBookValue'), 'n'], ['营运资本', g('WorkingCapital'), 'n'], ['净负债（负数 = 净现金）', nd, 'n'],
+    ], S) + '</div>';
+    h += `<h2>现金流量表（年度，单位：${U} ${esc(c)}）</h2><div class="card scroll">` + tbl(D, [
+      ['经营现金流', g('OperatingCashFlow'), 'n', 'tot'], ['折旧摊销', g('DepreciationAndAmortization'), 'n', 'sub'], ['营运资本变动', g('ChangeInWorkingCapital'), 'n', 'sub'],
+      ['资本开支', g('CapitalExpenditure'), 'n'], ['自由现金流', fcf, 'n', 'tot'], ['并购（净额）', g('NetBusinessPurchaseAndSale'), 'n', 'sub'],
+      ['投资现金流', g('InvestingCashFlow'), 'n'], ['回购', g('RepurchaseOfCapitalStock'), 'n', 'sub'], ['发行股票', g('IssuanceOfCapitalStock'), 'n', 'sub'],
+      ['分红', divp, 'n', 'sub'], ['借债（净额）', g('NetIssuancePaymentsOfDebt'), 'n', 'sub'], ['筹资现金流', g('FinancingCashFlow'), 'n'],
+    ], S) + '</div>';
+    // 每股与估值：股价币种与财报币种一致（或差 100 倍的便士报价）时才算
+    const pcur = curOf((mn && mn.cur) || (q && q.cur) || ''), same = pcur[0] === c && !st.adr;
+    const pxm = {}; ((mn && mn.px) || []).forEach(p => pxm[p[0]] = p[1] / pcur[1]);
+    const yp = D.map(d => pxm[d] != null ? pxm[d] : null);
+    const eps = ni.map((v, i) => dv(v, sh[i])), bps = eq.map((v, i) => dv(v, sh[i])), fps = fcf.map((v, i) => dv(v, sh[i]));
+    const dps = divp.map((v, i) => isn(v) ? dv(-v, sh[i]) : null);
+    const grow = arr => arr.map((v, i) => i && isn(arr[i - 1]) && arr[i - 1] > 0 && isn(v) ? v / arr[i - 1] - 1 : null);
+    h += `<h2>每股数据与比率（年度）</h2><div class="card scroll">` + tbl(D, [
+      ['盈利能力', [], 'hdr'],
+      ['营收增长', grow(rev), 'pct'], ['毛利率', g('GrossProfit').map((v, i) => dv(v, rev[i])), 'pct'], ['营业利润率', g('OperatingIncome').map((v, i) => dv(v, rev[i])), 'pct'],
+      ['净利率', ni.map((v, i) => dv(v, rev[i])), 'pct'], ['ROE（净利润/期末权益）', ni.map((v, i) => eq[i] > 0 ? dv(v, eq[i]) : null), 'pct'], ['ROA', ni.map((v, i) => dv(v, ta[i])), 'pct'],
+      ['财务状况', [], 'hdr'],
+      ['有息负债/股东权益', debt.map((v, i) => eq[i] > 0 ? dv(v, eq[i]) : null), 'x'], ['流动比率', g('CurrentAssets').map((v, i) => dv(v, g('CurrentLiabilities')[i])), 'x'],
+      ['净负债/EBITDA', nd.map((v, i) => ebitda[i] > 0 ? dv(v, ebitda[i]) : null), 'x'], ['权益/总资产', eq.map((v, i) => dv(v, ta[i])), 'pct'],
+      ['现金质量', [], 'hdr'],
+      ['自由现金流/净利润', fcf.map((v, i) => ni[i] > 0 ? dv(v, ni[i]) : null), 'x'], ['资本开支/折旧', g('CapitalExpenditure').map((v, i) => isn(v) && g('DepreciationAndAmortization')[i] > 0 ? -v / g('DepreciationAndAmortization')[i] : null), 'x'],
+      ['分红/净利润', divp.map((v, i) => isn(v) && ni[i] > 0 ? -v / ni[i] : null), 'pct'], ['股本变化', grow(sh), 'pct'],
+      [`每股（${esc(c)}）`, [], 'hdr'],
+      ['每股收益', eps, 'ps'], ['每股净资产', bps, 'ps'], ['每股自由现金流', fps, 'ps'], ['每股分红', dps, 'ps'],
+      ['期末股本（百万股）', sh.map(v => isn(v) ? v / 1e6 : null), 'x'],
+      same ? ['估值（财年末股价）', [], 'hdr'] : null,
+      same ? ['财年末股价', yp, 'ps'] : null, same ? ['PE', yp.map((p, i) => eps[i] > 0 ? dv(p, eps[i]) : null), 'x'] : null,
+      same ? ['PB', yp.map((p, i) => bps[i] > 0 ? dv(p, bps[i]) : null), 'x'] : null, same ? ['自由现金流收益率', yp.map((p, i) => dv(fps[i], p)), 'pct'] : null,
+      same ? ['股息率', yp.map((p, i) => dv(dps[i], p)), 'pct'] : null,
+    ], 1) + (same ? '' : `<div class="meta">股价币种（${esc((mn && mn.cur) || '')}）与财报币种（${esc(c)}）不同，或是存托凭证（一份可能对应多股），未计算估值比率。</div>`) + '</div>';
+  }
+  // ----- 季度 -----
+  if (Q.dates.length) {
+    const gq = Q.g, qr = first(gq('OperatingRevenue'), gq('TotalRevenue'));
+    const [S2, U2] = unitOf(qr.concat(gq('TotalAssets')));
+    const yoy = arr => arr.map((v, i) => { const j = Q.dates.findIndex(d => +d.slice(0, 4) === +Q.dates[i].slice(0, 4) - 1 && d.slice(5, 7) === Q.dates[i].slice(5, 7)); return j >= 0 && arr[j] > 0 && isn(v) ? v / arr[j] - 1 : null; });
+    h += `<h2>最近季度（单位：${U2} ${esc(c)}）</h2><div class="card scroll">` + tbl(Q.dates.map(d => d.slice(0, 7)), [
+      ['营业收入', qr, 'n', 'tot'], ['同比', yoy(qr), 'pct', 'rt'], ['毛利', gq('GrossProfit'), 'n'], ['营业利润', gq('OperatingIncome'), 'n'],
+      ['营业利润率', gq('OperatingIncome').map((v, i) => dv(v, qr[i])), 'pct', 'rt'], ['归母净利润', gq('NetIncomeCommonStockholders'), 'n', 'tot'],
+      ['经营现金流', gq('OperatingCashFlow'), 'n'], ['自由现金流', gq('FreeCashFlow'), 'n'],
+      ['现金及短期投资', first(gq('CashCashEquivalentsAndShortTermInvestments'), gq('CashAndCashEquivalents')), 'n'], ['有息负债', gq('TotalDebt'), 'n'], ['股东权益', gq('StockholdersEquity'), 'n'],
+    ], S2) + '</div>';
+  }
+  // ----- 股价 -----
+  const px = (mn && mn.px) || [];
+  h += `<h2>股价（月末收盘，已按拆股调整，${esc((mn && mn.cur) || '')}）</h2><div class="card"><label class="meta"><input type="checkbox" id="logsc"> 对数坐标</label><div id="chart">${chart(px)}</div>`;
+  if (px.length) {
+    const yrs = [...new Set(px.map(p => p[0].slice(0, 4)))];
+    const ye = yrs.map(y => { const v = px.filter(p => p[0].startsWith(y)); return v[v.length - 1][1]; });
+    const hi = yrs.map(y => Math.max(...px.filter(p => p[0].startsWith(y)).map(p => p[1]))), lo = yrs.map(y => Math.min(...px.filter(p => p[0].startsWith(y)).map(p => p[1])));
+    const dvs = yrs.map(y => (mn.dv || {})[y] || null);
+    h += '<div class="scroll" style="margin-top:6px">' + tbl(yrs.map(y => y === px[px.length - 1][0].slice(0, 4) ? y + '（至 ' + px[px.length - 1][0].slice(5) + ' 月）' : y), [
+      ['年末收盘', ye, 'ps'], ['全年涨跌', ye.map((v, i) => i ? v / ye[i - 1] - 1 : null), 'pct'], ['月末最高', hi, 'ps'], ['月末最低', lo, 'ps'],
+      ['每股分红', dvs, 'ps'], ['股息率（按年末价）', dvs.map((v, i) => dv(v, ye[i])), 'pct'],
+    ], 1) + '</div>';
+    if ((mn.sp || []).length) h += `<div class="meta">拆股/合股：${mn.sp.map(s => esc(s[0] + ' ' + s[1])).join('；')}</div>`;
+  }
+  h += '</div>';
+  // ----- 笔记 -----
+  h += `<h2>我的笔记</h2><div class="card"><label><input type="checkbox" id="isread"${READ[t] ? ' checked' : ''}> 已读${READ[t] ? '（' + esc(READ[t]) + '）' : ''}</label>
+    <textarea id="note" placeholder="看完这家公司的想法，自动保存在本浏览器">${esc(NOTES[t] || '')}</textarea>
+    <div class="row"><button class="btn" id="exp">导出全部笔记</button><label class="btn">导入笔记<input type="file" id="imp" accept=".json" style="display:none"></label>
+    <span class="meta">笔记和已读标记只保存在当前浏览器；换电脑或清缓存前请先导出。</span></div></div>`;
+  $('main').innerHTML = h;
+  $('logsc').onchange = () => $('chart').innerHTML = chart(px);
+  $('isread').onchange = e => { if (e.target.checked) READ[t] = new Date().toISOString().slice(0, 10); else delete READ[t]; saveRead(); navState(); };
+  $('note').oninput = e => { const v = e.target.value; if (v.trim()) NOTES[t] = v; else delete NOTES[t]; saveNotes(); };
+  $('exp').onclick = () => { const b = new Blob([JSON.stringify({read: READ, notes: NOTES}, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'company-notes-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); };
+  $('imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); Object.assign(READ, j.read || {}); Object.assign(NOTES, j.notes || {}); saveRead(); saveNotes(); show(t, false); } catch (er) { alert('导入失败：' + er); } };
+}
+let CUR = 0;
+function step(d) {
+  let i = CUR;
+  for (let k = 0; k < LIST.length; k++) { i += d; if (i < 0 || i >= LIST.length) return; if (!$('skip').checked || !READ[LIST[i][0]]) break; }
+  show(LIST[i][0]);
+}
+function navState() {
+  $('prev').disabled = CUR <= 0; $('next').disabled = CUR >= LIST.length - 1;
+  const n = Object.keys(READ).filter(t => POS[t] != null).length;
+  $('pos').textContent = `第 ${(CUR + 1).toLocaleString()} / ${LIST.length.toLocaleString()} 家 · 已读 ${n.toLocaleString()}`;
+}
+function find(s) {
+  s = s.trim(); if (!s) return null; const u = s.toUpperCase();
+  if (POS[u] != null) return u;
+  const a = LIST.find(x => x[0].split('.')[0] === u); if (a) return a[0];
+  const lw = s.toLowerCase(); const b = LIST.find(x => x[1].toLowerCase().includes(lw)); return b ? b[0] : null;
+}
+async function init() {
+  IDX = await getJSON('mn/index.json?t=' + Date.now());
+  LIST = IDX.list; LIST.forEach((x, i) => POS[x[0]] = i);
+  const have = LIST.filter(x => x[5]).length;
+  $('meta').textContent = `发达市场（美、日、欧、英、加、澳）${LIST.length.toLocaleString()} 家，按代码排序；已有资产负债表/现金流/股价数据 ${have.toLocaleString()} 家（后台持续补齐）· 数据更新于 ${IDX.built}`;
+  $('dl').innerHTML = LIST.map(x => `<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');
+  const L = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  $('az').innerHTML = '<span class="meta">跳到：</span><a data-k="0">0–9</a>' + L.map(c => `<a data-k="${c}">${c}</a>`).join('');
+  $('az').querySelectorAll('a').forEach(a => a.onclick = () => { const k = a.dataset.k; const x = LIST.find(r => k === '0' ? /^[0-9]/.test(r[0]) : r[0].startsWith(k)); if (x) show(x[0]); });
+  $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+  $('readnext').onclick = () => { const t = LIST[CUR][0]; if (!READ[t]) { READ[t] = new Date().toISOString().slice(0, 10); saveRead(); } step(1); };
+  $('q').onkeydown = e => { if (e.key === 'Enter') { const t = find(e.target.value); if (t) show(t); else $('err').textContent = '没找到：' + e.target.value; } };
+  $('q').onchange = e => { if (POS[e.target.value] != null) show(e.target.value); };
+  document.onkeydown = e => { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); };
+  const h = decodeURIComponent(location.hash.slice(1));
+  const start = POS[h] != null ? h : (localStorage.getItem('mn_last') && POS[localStorage.getItem('mn_last')] != null ? localStorage.getItem('mn_last') : LIST[0][0]);
+  // 简介与实时行情较大，后台加载，加载完重绘当前公司
+  Promise.all([getJSON('static.json?t=' + Date.now()).then(j => { STATIC = {}; (j.stocks || []).forEach(s => STATIC[s.t] = s); }).catch(() => {}),
+               getJSON('data.json?t=' + Date.now()).then(j => DATA = j).catch(() => {})]).then(() => show(LIST[CUR][0], false));
+  show(start);
+}
+window.addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (POS[h] != null && POS[h] !== CUR) show(h, false); });
+setInterval(() => { if (LIST[CUR]) localStorage.setItem('mn_last', LIST[CUR][0]); }, 2000);
+init().catch(e => $('err').textContent = '加载失败：' + e);
+</script>
+</body>
+</html>

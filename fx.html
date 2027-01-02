@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外汇监测：美元、欧元、英镑、日元、瑞郎、雷亚尔</title>
+<style>
+:root{--line:#e3e5ea;--muted:#888;--good:#1f8a4c;--bad:#d0312d;--mid:#8a6d1f}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#222;background:#f6f7f9}
+header{padding:12px 18px 8px;border-bottom:1px solid var(--line);background:#fff}
+h1{font-size:20px;margin:0 10px 0 0;display:inline-block}
+h2{font-size:16px;margin:18px 0 8px}
+.meta{color:var(--muted);font-size:12px}
+.btn{border:1px solid #2b4c7e;color:#2b4c7e;background:#fff;padding:3px 10px;border-radius:4px;cursor:pointer;text-decoration:none}
+main{padding:6px 18px 30px;max-width:1380px}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.grid .card{margin-top:0}
+.ccy h3{margin:0 0 4px;font-size:16px}
+.big{font-size:22px;font-weight:700}
+.kv{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}
+.kv div b{font-size:14px}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{background:#fafbfd;font-weight:600;white-space:nowrap}
+td{white-space:nowrap}
+th.l,td.l{text-align:left}
+td.ev{white-space:normal;font-size:12px;color:#444;text-align:left;min-width:260px;max-width:420px}
+td.ev li{margin-bottom:2px}
+td.ev ul,.drv ul{margin:0;padding-left:16px}
+.drv li{margin-bottom:3px;font-size:12px;color:#444}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.sig{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.sig.up{background:#fde3e1;color:var(--bad)}.sig.dn{background:#dff3e4;color:var(--good)}.sig.mid{background:#f6efd9;color:var(--mid)}
+.rule{color:#999;font-size:12px}
+.bar{position:relative;height:6px;background:#e9ecf2;border-radius:3px;width:90px;display:inline-block;vertical-align:middle}
+.bar i{position:absolute;top:-3px;width:3px;height:12px;background:#2b4c7e;border-radius:1px}
+#note{margin-top:14px;color:#666;font-size:12px;line-height:1.8}
+#err{color:#c00}
+svg text{font-size:10px;fill:#999}
+</style>
+</head>
+<body>
+<header>
+  <h1>外汇监测</h1><span class="meta" id="meta">加载中……</span> <span id="err"></span>
+  <div style="margin-top:6px"><a class="btn" href="index.html">← 返回行情监控</a></div>
+</header>
+<main>
+  <h2>央行利率路径</h2>
+  <div class="meta">“市场隐含”= 国债收益率 − 当前政策利率，粗略反映市场预期未来 1–2 年政策利率平均高于（加息）或低于（降息）当前水平多少；含期限溢价，期限越长越不准。英国没有 2 年期日度数据，用 5 年期，偏差更大。瑞士国债收益率每月初才发布上月数据，会滞后最多一个月（灰色日期）。巴西收益率含较高的财政风险溢价，改用巴西央行 Focus 调查中约一年后的 Selic 预期判断方向。</div>
+  <div class="card" id="path"></div>
+  <div class="grid" id="ccy" style="margin-top:10px"></div>
+  <h2>主要货币对</h2>
+  <div class="meta">利差 = 基础货币国债收益率 − 计价货币国债收益率（欧元用德债）；利差扩大通常利好基础货币，汇率上行。涉及英镑的货币对用 5 年期利差。“相对利差”用近 2 年周度数据把 log(汇率) 对利差回归，偏离 = 现价相对拟合值的百分比；R² 低于 0.3 时这一关系不可靠。</div>
+  <div class="card" style="padding:0;overflow-x:auto"><div id="pairs"></div></div>
+  <h2>风险情绪与大宗商品</h2>
+  <div class="grid" id="risk"></div>
+  <div id="note">
+    <b>数据来源</b>：汇率、美元指数、VIX、布伦特原油来自 Yahoo Finance；政策利率来自纽约联储（联邦基金目标区间）、欧洲央行（存款便利利率）、英国央行（银行利率）、瑞士央行（政策利率）、巴西央行（Selic 目标利率与 Focus 调查）、日本央行（无担保隔夜拆借利率，按 0.25 档还原政策目标，变动日期为实际生效日，比决议日晚 1–3 个交易日）；
+    国债收益率来自美国财政部、德国央行（Svensson 曲线）、日本财务省、英国央行、瑞士央行（联邦债券即期利率）、巴西国库 Tesouro Direto（固定利率国债按剩余期限插值）；CPI 同比来自 OECD（美、英）、欧盟统计局（欧元区 HICP）、日本总务省 e-Stat、瑞士央行（转载联邦统计局）、巴西央行（IPCA 12 个月）。每 6 小时检查一次更新。<br>
+    <b>使用说明</b>：利差和政策预期是中短期汇率最常用的定价框架，但并非全部：风险情绪（VIX）、贸易条件（油价）、资金流、外汇干预和政治事件都可能长期压过利差。页面上的“主流影响因素”整理自央行沟通与卖方研究的常见框架，是固定说明，不随数据更新；每个货币对的“解读”由数据自动生成，只描述现状，不构成方向预测。仅供研究参考，不构成投资建议。
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COL={USD:'#2b4c7e',EUR:'#d08a2d',GBP:'#7a3f9d',JPY:'#d0312d',CHF:'#1f8a4c',BRL:'#6b6b6b'};
+const OLD=d=>d&&(Date.now()-Date.parse(d))/864e5>10;
+const fx=(v,d)=>v==null?'—':(+v).toFixed(d??(Math.abs(v)>=100?2:4));
+const f2=v=>v==null?'—':(+v).toFixed(2);
+const pc=v=>v==null?'—':`<span class="${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${(+v).toFixed(1)}%</span>`;
+const bp=v=>v==null?'—':`<span class="${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${v}bp</span>`;
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src+'?t='+Date.now();e.onload=()=>{e.remove();ok()};e.onerror=()=>{e.remove();no(new Error('无法加载 '+src))};document.head.appendChild(e)})}
+async function getData(){
+  if(location.protocol==='file:'){await loadScript('fx.js');return window.__FX}
+  const r=await fetch('fx.json?t='+Date.now());if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+function spark(series,unit,w=200,h=46,color='#2b4c7e'){
+  if(!series||series.length<2)return'';
+  const vs=series.map(p=>p[1]);let lo=Math.min(...vs),hi=Math.max(...vs);if(hi===lo){hi+=1;lo-=1}
+  const n=series.length,X=i=>i/(n-1)*(w-2)+1,Y=v=>h-4-(v-lo)/(hi-lo)*(h-12);
+  const zero=lo<0&&hi>0?`<line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#bbb" stroke-dasharray="2,2"/>`:'';
+  const d=series.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+  const last=series[n-1],tip=`${series[0][0]} 至 ${last[0]}，区间 ${f2(lo)}${unit} ~ ${f2(hi)}${unit}`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><title>${esc(tip)}</title>${zero}<path d="${d}" fill="none" stroke="${color}" stroke-width="1.2"/><circle cx="${X(n-1)}" cy="${Y(last[1])}" r="2.5" fill="#d0312d"/><text x="1" y="9">${series[0][0].slice(0,4)}</text><text x="${w-26}" y="9">${last[0].slice(0,4)}</text></svg>`}
+function pathChart(C,w=900,h=190){
+  // 巴西 Selic 在 10% 以上，画在一起会把其他央行压扁，单独在雷亚尔卡片里展示
+  const lines=Object.values(C).filter(c=>c.policy&&c.code!=='BRL').map(c=>({c:c.code,s:c.policy.series}));
+  if(!lines.length)return'';
+  const all=lines.flatMap(l=>l.s),t=d=>Date.parse(d),t0=Math.min(...all.map(p=>t(p[0]))),t1=Math.max(...all.map(p=>t(p[0])));
+  const lo=Math.min(0,...all.map(p=>p[1])),hi=Math.max(...all.map(p=>p[1]))+0.25;
+  const X=d=>40+(t(d)-t0)/(t1-t0)*(w-120),Y=v=>h-18-(v-lo)/(hi-lo)*(h-28);
+  let g='';for(let v=Math.ceil(lo);v<=hi;v++)g+=`<line x1="40" x2="${w-80}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="8" y="${Y(v)+3}">${v}%</text>`;
+  const y0=+all[0][0].slice(0,4),y1=+all.reduce((a,p)=>p[0]>a?p[0]:a,'').slice(0,4);
+  for(let y=y0+1;y<=y1;y++)g+=`<text x="${X(y+'-01-01')-10}" y="${h-4}">${y}</text>`;
+  const ls=lines.map(l=>{const d=l.s.map((p,i)=>{const s=(i?`L${X(p[0]).toFixed(1)},${Y(l.s[i-1][1]).toFixed(1)}`:'');return s+(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)}).join('');
+    const last=l.s[l.s.length-1];return `<path d="${d}" fill="none" stroke="${COL[l.c]}" stroke-width="1.8"/><text x="${X(last[0])+4}" y="${Y(last[1])+3}" style="fill:${COL[l.c]};font-size:11px;font-weight:600">${l.c} ${f2(last[1])}%</text>`}).join('');
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${g}${ls}</svg>`}
+function render(D){
+  $('meta').textContent='数据更新于 '+new Date(D.built*1000).toLocaleString('zh-CN')+(D.missing&&D.missing.length?'；缺失：'+D.missing.join('、'):'');
+  const C=D.ccy;
+  let t=`<table><thead><tr><th class="l">央行</th><th>政策利率</th><th>近 12 个月</th><th>最近一次变动</th><th>1 年期</th><th>2 年期</th><th>5 年期</th><th>市场隐含</th><th>CPI 同比</th><th>实际政策利率</th></tr></thead><tbody>`;
+  for(const c of Object.values(C)){const p=c.policy;if(!p){t+=`<tr><td class="l">${c.cb}</td><td colspan="9">无数据</td></tr>`;continue}
+    const m=p.moves[p.moves.length-1],im=k=>p.implied[k]?`${f2(p.implied[k].y)}% <span class="rule">(${p.implied[k].bp>0?'+':''}${p.implied[k].bp})</span>${OLD(p.implied[k].asof)?`<div class="rule">${p.implied[k].asof}</div>`:''}`:'—';
+    const cls=p.bias.includes('加息')?'up':p.bias.includes('降息')?'dn':'mid';
+    t+=`<tr><td class="l"><b style="color:${COL[c.code]}">${c.code}</b> ${c.cb}<div class="rule">${c.rate}</div></td><td><b>${esc(p.label)}</b></td>
+     <td>${p.chg12m==null?'—':(p.chg12m>0?'+':'')+Math.round(p.chg12m*100)+'bp'}<div class="rule">加息 ${p.n_hike12} 次 / 降息 ${p.n_cut12} 次</div></td>
+     <td>${m?`${m[0]}<div class="rule">${f2(m[1])}% → ${f2(m[2])}%</div>`:'—'}</td><td>${im('1Y')}</td><td>${im('2Y')}</td><td>${im('5Y')}</td>
+     <td><span class="sig ${cls}">${esc(p.bias)}</span><div class="rule">按 ${esc(p.bias_tenor)} 判断${p.focus?`（${p.focus.bp>0?'+':''}${p.focus.bp}bp）`:''}</div></td>
+     <td>${p.cpi?f2(p.cpi.v)+'%<div class="rule">'+p.cpi.m+'，3 个月前 '+f2(p.cpi.prev)+'%</div>':'—'}</td>
+     <td>${p.real==null?'—':`<span class="${p.real<0?'neg':''}">${p.real>0?'+':''}${f2(p.real)}pp</span>`}</td></tr>`}
+  $('path').innerHTML=pathChart(C)+'<div class="meta">2022 年以来政策利率（周度，美联储为目标区间上限；巴西 Selic 见雷亚尔卡片）</div>'+t+'</tbody></table>';
+  $('ccy').innerHTML=Object.values(C).map(c=>{const p=c.policy||{},y=p.yields||{};
+    const yl=Object.entries(y).map(([k,v])=>`<div>${k} <b>${f2(v.v)}%</b> <span class="rule">1 个月 ${bp(v.c1m)}，3 个月 ${bp(v.c3m)}</span></div>`).join('');
+    const mv=(p.moves||[]).slice(-6).reverse().map(m=>`${m[0]}：${f2(m[1])}→${f2(m[2])}`).join('；');
+    return `<div class="card ccy"><h3 style="color:${COL[c.code]}">${c.code} ${c.name}</h3>
+     <div class="kv"><div>${c.cb} <b>${esc(p.label||'—')}</b></div>${p.cpi?`<div>CPI <b>${f2(p.cpi.v)}%</b></div>`:''}</div>
+     <div class="kv">${yl}</div>${y['2Y']&&OLD(y['2Y'].asof)?`<div class="rule">收益率数据截至 ${y['2Y'].asof}</div>`:''}
+     ${c.code==='BRL'&&p.series?`<div style="margin-top:4px">${spark(p.series,'%',260,40,COL.BRL)}<div class="rule">Selic 目标利率走势</div></div>`:''}
+     ${p.focus?`<div style="margin-top:4px"><b>Focus 调查 Selic 预期</b> <span class="rule">${p.focus.asof}，各次 Copom 会议后的中位数</span><div class="rule" style="color:#444">${p.focus.path.slice(0,12).map(m=>`${m[0]} ${f2(m[1])}%`).join('；')}</div></div>`:''}<div class="rule" style="margin-top:4px">${c.bond}${c.code==='GBP'?'（无 2 年期）':''}。最近变动：${mv||'—'}</div>
+     ${p.cpi?`<div style="margin-top:4px">${spark(p.cpi.series,'%',260,40,COL[c.code])}<div class="rule">CPI 同比走势</div></div>`:''}
+     <div class="drv" style="margin-top:6px"><b>主流影响因素</b><ul>${c.drivers.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`}).join('');
+  let h=`<table><thead><tr><th class="l">货币对</th><th>最新</th><th>1 周</th><th>1 个月</th><th>3 个月</th><th>年初至今</th><th>1 年</th><th>52 周位置</th><th>1 个月波动率</th><th>前端利差</th><th>10 年利差</th><th>相对利差</th><th class="l">走势（汇率 / 利差，2022 年起）</th><th class="l">解读</th></tr></thead><tbody>`;
+  for(const p of D.pairs){const s=p.spread,m=p.model,dg=p.px>=100?2:4;
+    h+=`<tr><td class="l"><b>${p.name}</b><div class="rule">${p.asof}</div></td><td><b>${fx(p.px,dg)}</b></td>
+     <td>${pc(p.ch.w1)}</td><td>${pc(p.ch.m1)}</td><td>${pc(p.ch.m3)}</td><td>${pc(p.ch.ytd)}</td><td>${pc(p.ch.y1)}</td>
+     <td><span class="bar" title="52 周区间 ${fx(p.lo52,dg)} ~ ${fx(p.hi52,dg)}"><i style="left:${Math.round((p.pct52??0)*87)}px"></i></span><div class="rule">${fx(p.lo52,dg)} ~ ${fx(p.hi52,dg)}</div></td>
+     <td>${p.vol1m==null?'—':p.vol1m+'%'}</td>
+     <td>${s?`<b>${s.v>0?'+':''}${f2(s.v)}pp</b><div class="rule">${s.tenor}，3 个月 ${bp(s.c3m)}${OLD(s.asof)?'，截至 '+s.asof:''}</div>`:'—'}</td>
+     <td>${p.s10?`${p.s10.v>0?'+':''}${f2(p.s10.v)}pp<div class="rule">3 个月 ${bp(p.s10.c3m)}</div>`:'—'}</td>
+     <td>${m?`${pc(m.gap)}<div class="rule">${m.z>0?'+':''}${m.z}σ，R² ${m.r2}，拟合 ${fx(m.fair,dg)}</div>`:'—'}</td>
+     <td class="l">${spark(p.series,'',180,40)}<br>${s?spark(s.series,'pp',180,34,'#d08a2d'):''}</td>
+     <td class="ev"><ul>${(p.note||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></td></tr>`}
+  $('pairs').innerHTML=h+'</tbody></table><div class="meta" style="padding:6px 8px">走势图：蓝线为汇率，橙线为前端利差；悬停可看区间。“相对利差”中，正数表示汇率高于利差拟合值（基础货币偏贵），负数表示偏便宜；拟合关系会随时间漂移，只作参考。</div>';
+  $('risk').innerHTML=(D.risk||[]).map(r=>`<div class="card"><div><b>${esc(r.name)}</b> <span class="rule">${r.asof}</span></div>
+    <div class="big">${f2(r.v)}</div><div class="kv"><div>1 个月 ${pc(r.m1)}</div><div>3 个月 ${pc(r.m3)}</div><div>1 年 ${pc(r.y1)}</div></div>
+    <div>${spark(r.series,'',280,46)}</div><div class="rule">${esc(r.desc)}</div></div>`).join('')}
+getData().then(render).catch(e=>{$('err').textContent='数据加载失败：'+e.message});
+</script>
+</body>
+</html>
